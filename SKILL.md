@@ -319,6 +319,7 @@ OpenAPI仕様書の description は「nil」で記載がないが、2026-04に�
 ## 仕訳の登録・更新・削除
 
 - **登録・更新前に必ずユーザーに確認を取ること**
+- **書く・消す前に元の状態の控えを取る**（下の「書く前の控え」）
 - **仕訳削除はAPI経由で可能**（`DELETE /api/v3/journals/{id}` → 204）。ただしMCPツールスキーマには未定義のため、直接APIを叩く必要がある
 - 削除前に必ずユーザーに確認を取ること
 
@@ -328,7 +329,38 @@ OpenAPI仕様書の description は「nil」で記載がないが、2026-04に�
 
 - タグだけ追加したい場合でも、既存のbranches（account_id, value, tax_id, department_id, invoice_kind, sub_account_id, remark）を**全て正確に再現**して送る必要がある
 - フィールドを省略すると仕訳データが壊れる（科目・金額・部門等が消える）
-- **バックアップ推奨**: バッチ更新前にgetJournalsの結果をJSONファイルに保存しておくこと
+- **控えを取る**: 更新前に `getJournalById` の結果を、下の「書く前の控え」の形で保存する
+
+### 書く前の控え
+
+登録・更新・削除（仕訳・自動仕訳ルール・明細の状態・証憑・取引先・クラウドBox）の前に、元の状態を作業フォルダの `mf-backups/` にJSONで1つ保存する。書いた後は、その結果を同じファイルに書き足す。間違えたときに元へ戻す材料になる。
+
+| 書く道具 | 先に読んで控えるもの |
+|---|---|
+| `putJournals`・`deleteJournals`・`postVouchers`（仕訳へ添付）・`deleteVouchers` | `getJournalById` の結果 |
+| `putJournalRules`・`deleteJournalRules` | `getJournalRules` の対象ルール |
+| `putTransactionStatuses`・`postTransactionJournalize` | `getTransactions` の `ids`（対象の明細） |
+| `postJournals`・`postJournalRules`・`postTradePartners`・`postTransactions` などの新規 | 送る中身そのもの |
+
+```json
+{
+  "mf_backup": 1,
+  "service": "mf",
+  "office": "事業者番号 XXXX-XXXX（OAuth版は currentOffice で確かめた番号）",
+  "office_name": "事業者名",
+  "created_at": "2026-12-10T15:30:00+09:00",
+  "operation": "putJournals",
+  "targets": ["対象のID（GETが返した値のまま）"],
+  "before": {"読取の結果": "手を加えずに"},
+  "request": {"新規のときは送る中身": "そのまま"},
+  "results": []
+}
+```
+
+- 時刻は時差付きで書き、古い控え（目安60分）を使い回さない。別の対象・別の事業者には新しく作る
+- access_token・マイナンバー・口座の項目は控えに入れない
+- REST APIを直接たたいて削除・添付するときも、同じ控えを先に取る（道具名に当てるフックはその呼び出しを見ない）
+- Claude Code・Cowork なら PreToolUse フックで「控えが無ければ書込みを止める」こともできる（フックは道具名 `mfc_ca_post*/put*/delete*` に当てる）。ふつうのチャットではフックが動かない
 
 ## 証憑アップロード
 
